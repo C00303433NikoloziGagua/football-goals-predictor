@@ -18,6 +18,12 @@ from football_xg.features import BOOLEAN_FEATURES, CATEGORICAL_FEATURES, NUMERIC
 
 RANDOM_STATE = 42
 
+# shots from matches before this date train the xG model and the rest test it (see notebook 01)
+SPLIT_DATE = pd.Timestamp("2016-03-01")
+
+# the LightGBM settings the grid search picked in notebook 01
+BEST_LIGHTGBM_SETTINGS = {"n_estimators": 400, "learning_rate": 0.02, "num_leaves": 7, "min_child_samples": 50}
+
 
 def make_preprocessor(linear: bool) -> ColumnTransformer:
     """Shared preprocessing. Linear models need imputing and scaling, LightGBM copes with NaNs itself."""
@@ -62,6 +68,12 @@ def lightgbm_xg() -> Pipeline:
         verbose=-1,
     )
     return Pipeline([("prep", make_preprocessor(linear=False)), ("model", model)])
+
+
+def tuned_lightgbm_xg() -> Pipeline:
+    """The LightGBM model with the settings found in notebook 01, so later parts don't have to tune it again."""
+    settings = {f"model__{name}": value for name, value in BEST_LIGHTGBM_SETTINGS.items()}
+    return lightgbm_xg().set_params(**settings)
 
 
 def tune(

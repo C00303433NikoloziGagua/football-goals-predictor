@@ -1,7 +1,7 @@
 """
 Nikolozi Gagua - C00303433
 
-Plot helpers: one consistent style, a half pitch with goal-rate zones and a calibration chart.
+Plot helpers: one consistent style, a half pitch with goal-rate zones, a calibration chart and a score grid.
 """
 from __future__ import annotations
 
@@ -137,4 +137,38 @@ def plot_calibration(
     ax.set_xlabel("Average predicted xG in bin")
     ax.set_ylabel("Actual share of shots scored")
     ax.legend(loc="upper left")
+    return ax
+
+
+def plot_score_grid(
+    scores: np.ndarray,
+    home_team: str,
+    away_team: str,
+    ax: plt.Axes | None = None,
+    max_shown: int = 5,
+) -> plt.Axes:
+    """Chance of every score line in one match, with home goals down the side and away goals along the top."""
+    if ax is None:
+        _, ax = plt.subplots(figsize=(6, 5.2))
+
+    shown = scores[: max_shown + 1, : max_shown + 1]
+    ax.imshow(shown, cmap=SEQUENTIAL, vmin=0)
+    for home_goals in range(max_shown + 1):
+        for away_goals in range(max_shown + 1):
+            chance = shown[home_goals, away_goals]
+            # anything under half a percent would just print as 0%
+            if chance >= 0.005:
+                colour = SURFACE if chance > 0.6 * shown.max() else TEXT
+                ax.text(away_goals, home_goals, f"{chance:.0%}", ha="center", va="center", color=colour)
+
+    ax.set_xticks(range(max_shown + 1))
+    ax.set_yticks(range(max_shown + 1))
+    ax.xaxis.tick_top()
+    ax.xaxis.set_label_position("top")
+    ax.set_xlabel(f"{away_team} goals")
+    ax.set_ylabel(f"{home_team} goals")
+    ax.tick_params(length=0)
+    ax.grid(False)
+    for spine in ax.spines.values():
+        spine.set_visible(False)
     return ax

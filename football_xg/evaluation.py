@@ -58,3 +58,48 @@ def bootstrap_log_loss_gap(
     gap_sums = per_match["sum"].to_numpy()[picks].sum(axis=1)
     shot_counts = per_match["size"].to_numpy()[picks].sum(axis=1)
     return gap_sums / shot_counts
+
+
+# --- match predictions (Part 2) ---
+
+OUTCOMES = ["home", "draw", "away"]
+
+
+def match_outcomes(home_goals, away_goals) -> np.ndarray:
+    """'home', 'draw' or 'away' for each match."""
+    home_goals, away_goals = np.asarray(home_goals), np.asarray(away_goals)
+    return np.select([home_goals > away_goals, home_goals == away_goals], ["home", "draw"], default="away")
+
+
+def outcome_log_loss(outcomes, probabilities: pd.DataFrame) -> np.ndarray:
+    """Log loss of each match: minus the log of the probability given to what actually happened."""
+    happened = np.asarray(outcomes)[:, None] == np.array(OUTCOMES)
+    return -np.log(probabilities[OUTCOMES].to_numpy()[happened])
+
+
+def outcome_brier_score(outcomes, probabilities: pd.DataFrame) -> np.ndarray:
+    """Brier score of each match: the squared gaps between the three probabilities and what happened, added up."""
+    happened = np.asarray(outcomes)[:, None] == np.array(OUTCOMES)
+    return ((probabilities[OUTCOMES].to_numpy() - happened) ** 2).sum(axis=1)
+
+
+def score_match_predictions(outcomes, predictions: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """Log loss, Brier score and how often the favourite won, for each set of home/draw/away probabilities."""
+    rows = []
+    for name, probabilities in predictions.items():
+        favourite = np.array(OUTCOMES)[probabilities[OUTCOMES].to_numpy().argmax(axis=1)]
+        rows.append({
+            "model": name,
+            "log_loss": outcome_log_loss(outcomes, probabilities).mean(),
+            "brier_score": outcome_brier_score(outcomes, probabilities).mean(),
+            "favourite_won": (favourite == np.asarray(outcomes)).mean(),
+        })
+    return pd.DataFrame(rows).set_index("model")
+
+
+def bootstrap_mean_gap(loss_a, loss_b, n_resamples: int = 2000, seed: int = 42) -> np.ndarray:
+    """Mean loss of model A minus model B over bootstrap resamples of the matches. Negative means A is better."""
+    gap = np.asarray(loss_a) - np.asarray(loss_b)
+    rng = np.random.default_rng(seed)
+    picks = rng.integers(0, len(gap), size=(n_resamples, len(gap)))
+    return gap[picks].mean(axis=1)

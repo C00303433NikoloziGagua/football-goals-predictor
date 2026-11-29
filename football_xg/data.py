@@ -72,6 +72,8 @@ def load_matches(competition_id: int, season_id: int) -> pd.DataFrame:
             "kick_off": pd.to_datetime(f"{match['match_date']} {kick_off}"),
             "home_team": match["home_team"]["home_team_name"],
             "away_team": match["away_team"]["away_team_name"],
+            "home_team_id": match["home_team"]["home_team_id"],
+            "away_team_id": match["away_team"]["away_team_id"],
             "home_score": match["home_score"],
             "away_score": match["away_score"],
         })
@@ -149,6 +151,7 @@ def flatten_shot(event: dict, match_id: int) -> dict:
         "period": event["period"],
         "minute": event["minute"],
         "second": event["second"],
+        "team_id": event["team"]["id"],
         "team": event["team"]["name"],
         "player_id": event["player"]["id"],
         "player": event["player"]["name"],
@@ -228,12 +231,20 @@ def build_datasets(
         for event in events
     ])
     shots = shots.merge(
-        matches[["match_id", "competition", "kick_off", "home_team", "away_team"]],
+        matches[["match_id", "competition", "kick_off", "home_team", "away_team", "home_team_id", "away_team_id"]],
         on="match_id",
         how="left",
     )
     shots = shots.merge(players[["player_id", "preferred_foot"]], on="player_id", how="left")
-    shots["is_home"] = shots["team"] == shots["home_team"]
+
+    # the event files shorten some team names (Marseille and Caen in 20 Ligue 1 matches), so I match teams
+    # by id and take the name from the match list. Otherwise one team ends up under two names.
+    shots["is_home"] = shots["team_id"] == shots["home_team_id"]
+    if not (shots["is_home"] | (shots["team_id"] == shots["away_team_id"])).all():
+        raise ValueError("Found a shot by a team that isn't playing in the match.")
+    shots["team"] = shots["home_team"].where(shots["is_home"], shots["away_team"])
+    shots = shots.drop(columns=["team_id", "home_team_id", "away_team_id"])
+
     shots["is_goal"] = (shots["outcome"] == "Goal").astype(int)
     shots = shots.sort_values(["kick_off", "match_id", "period", "minute", "second"])
     shots = shots.reset_index(drop=True)

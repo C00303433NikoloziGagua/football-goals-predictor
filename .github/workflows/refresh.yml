@@ -1,0 +1,48 @@
+# Nikolozi Gagua - C00303433
+#
+# Logs the model's predictions for the coming fixtures and commits the log.
+# Every prediction then sits in the repository's history from before its match kicked off.
+#
+# Football-Data.co.uk posts the fixture list a few days before each round and I don't know at what time,
+# so this runs every morning. It only commits when the log has new rows.
+name: Refresh predictions
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install the project's packages
+        run: pip install -r requirements.txt
+
+      - name: Run the tests
+        run: python -m pytest -q
+
+      - name: Download the latest results and log the coming fixtures
+        run: python -m football_xg.live
+
+      - name: Commit the log if it changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add predictions/log.csv
+          if git diff --cached --quiet; then
+            echo "Nothing new to log."
+          else
+            git commit -m "Log predictions for the coming fixtures"
+            git push
+          fi
